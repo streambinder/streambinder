@@ -79,8 +79,11 @@ def _aggregate_markdown(
 
     html_content = ""
     html_sections: list[dict[str, str]] = []
+    seen_ids: dict[str, int] = {}
     for doc_page in _entry_pages(entries):
-        sub_content, sub_sections = markdown(os.path.join(path_content, doc_page))
+        sub_content, sub_sections = markdown(
+            os.path.join(path_content, doc_page), seen_ids=seen_ids
+        )
         html_content += sub_content
         html_sections += sub_sections
     return collapse_heading_gaps(html_content), html_sections

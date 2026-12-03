@@ -122,6 +122,17 @@ def test_aggregate_markdown_without_assets(tmp_path: Path) -> None:
     assert sections == [{"id": "alpha", "name": "Alpha"}]
 
 
+def test_aggregate_markdown_deduplicates_headings_across_files(tmp_path: Path) -> None:
+    content = tmp_path / "content"
+    _write(content / "alpha.md", "# Alpha\n\n## Notes\n")
+    _write(content / "beta.md", "# Beta\n\n## Notes\n")
+
+    html, _ = pages._aggregate_markdown(str(content), ["alpha.md", "beta.md"], str(tmp_path))
+
+    assert '<h3 id="notes">Notes</h3>' in html
+    assert '<h3 id="notes-1">Notes</h3>' in html
+
+
 def test_dump_markdown_sibling_plain_entries(tmp_path: Path) -> None:
     content = tmp_path / "content"
     _write(content / "alpha.md", "# Alpha\n")
