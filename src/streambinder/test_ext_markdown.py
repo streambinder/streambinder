@@ -48,6 +48,76 @@ def test_parse_html_rewrites_markdown_links_to_anchors() -> None:
     assert sections == []
 
 
+def test_parse_html_rewrites_fragment_links_to_anchors() -> None:
+    html, _ = _parse_html(
+        '<p><a href="capabilities.md#session-aliases">Session aliases</a></p>'
+        '<p><a href="capabilities.md#model-addressing">Model addressing</a></p>'
+        '<p><a href="limitations.md#limitations">Limitations</a></p>'
+        '<p><a href="overview.md#routing-between-the-two-clients">Routing</a></p>'
+    )
+
+    assert '<a href="#session-aliases">Session aliases</a>' in html
+    assert '<a href="#model-addressing">Model addressing</a>' in html
+    assert '<a href="#limitations">Limitations</a>' in html
+    assert '<a href="#routing-between-the-two-clients">Routing</a>' in html
+
+
+def test_parse_html_leaves_absolute_markdown_urls_untouched() -> None:
+    html, _ = _parse_html(
+        '<p><a href="https://example.test/docs/guide.md">guide</a></p>'
+        '<p><a href="other.md#">empty</a></p>'
+    )
+
+    assert '<a href="https://example.test/docs/guide.md">guide</a>' in html
+    assert '<a href="#other">empty</a>' in html
+
+
+def test_parse_html_adds_ids_to_subheadings() -> None:
+    html, sections = _parse_html(
+        "<h1>Title</h1><h2>Part</h2><h3>Detail</h3><h4>Fine</h4><h5>Deep</h5><h6>Floor</h6>"
+    )
+
+    assert '<h2 id="title">Title</h2>' in html
+    assert '<h3 id="part">Part</h3>' in html
+    assert '<h4 id="detail">Detail</h4>' in html
+    assert '<h5 id="fine">Fine</h5>' in html
+    assert '<h6 id="deep">Deep</h6>' in html
+    assert '<h6 id="floor">Floor</h6>' in html
+    assert sections == [{"id": "title", "name": "Title"}]
+
+
+def test_parse_html_derives_id_from_heading_text_without_tags() -> None:
+    html, _ = _parse_html("<h2><code>some value</code> here</h2>")
+
+    assert '<h3 id="some-value-here"><code>some value</code> here</h3>' in html
+
+
+def test_parse_html_deduplicates_heading_ids() -> None:
+    html, sections = _parse_html("<h1>Same</h1><h1>Same</h1><h1>Same</h1>")
+
+    assert '<h2 id="same">Same</h2>' in html
+    assert '<h2 id="same-1">Same</h2>' in html
+    assert '<h2 id="same-2">Same</h2>' in html
+    assert sections == [
+        {"id": "same", "name": "Same"},
+        {"id": "same-1", "name": "Same"},
+        {"id": "same-2", "name": "Same"},
+    ]
+
+
+def test_parse_html_keeps_existing_heading_id() -> None:
+    html, _ = _parse_html('<h2 id="custom">Title</h2><h2>Custom</h2>')
+
+    assert '<h3 id="custom">Title</h3>' in html
+    assert '<h3 id="custom-1">Custom</h3>' in html
+
+
+def test_parse_html_skips_heading_without_text() -> None:
+    html, _ = _parse_html("<h2>...</h2>")
+
+    assert html == "<h3>...</h3>"
+
+
 def test_parse_html_fills_alt_from_image_filename() -> None:
     html, _ = _parse_html('<img src="pics/my-cat_photo.jpg" alt="">')
 
