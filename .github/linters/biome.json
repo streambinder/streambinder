@@ -6,7 +6,8 @@
       "!**/test/linters",
       "!**/test/data/test-repository-contents",
       "!**/*.css",
-      "!**/*.svg"
+      "!**/*.svg",
+      "!**/.specify"
     ]
   },
   "formatter": {
