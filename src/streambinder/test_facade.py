@@ -55,6 +55,36 @@ def test_main_wraps_each_fragment(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert "Body: NESTED BODY" in nested
 
 
+def test_main_loads_mermaid_script_only_when_flagged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    _write(tmp_path / "site" / "website.yml", _WEBSITE_YML)
+    _write(
+        tmp_path / "site" / "facade.html.j2",
+        "Body: {{ html.body }}{! if html.mermaid !}MERMAID-SCRIPT{! endif !}",
+    )
+    build_dir = tmp_path / "build"
+    _write(build_dir / "with" / "_index.html", "WITH DIAGRAM")
+    _write(
+        build_dir / "with" / "_index.yaml",
+        "html:\n  head:\n    title: With\n  mermaid: true\n",
+    )
+    _write(build_dir / "without" / "_index.html", "WITHOUT DIAGRAM")
+    _write(
+        build_dir / "without" / "_index.yaml",
+        "html:\n  head:\n    title: Without\n  mermaid: false\n",
+    )
+    monkeypatch.setenv("BUILD_DIR", str(build_dir))
+
+    facade.main()
+
+    assert "MERMAID-SCRIPT" in (build_dir / "with" / "index.html").read_text(encoding="utf-8")
+    assert "MERMAID-SCRIPT" not in (build_dir / "without" / "index.html").read_text(
+        encoding="utf-8"
+    )
+
+
 def test_module_runs_as_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     build_dir = _prepare(tmp_path, monkeypatch)
 

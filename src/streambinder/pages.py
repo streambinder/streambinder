@@ -123,9 +123,14 @@ def main() -> None:
         path_content = os.path.join("site", page["content"])
         os.makedirs(path, exist_ok=True)
 
+        # the page loads the Mermaid script only when its rendered
+        # html holds a diagram; generic and prefetch pages never do
+        mermaid = False
+
         if os.path.isdir(path_content) and page["type"] == "doc":
             entries = _doc_entries(os.path.join(path_content, "README.md"))
             html_content, html_sections = _aggregate_markdown(path_content, entries, path)
+            mermaid = 'class="mermaid"' in html_content
             _dump_markdown_sibling(path_content, entries, path)
             page_config = {
                 **page_config,
@@ -140,6 +145,7 @@ def main() -> None:
         elif os.path.isdir(path_content) and page["type"] == "wiki":
             entries = _wiki_entries(os.path.join(path_content, "Home.md"))
             html_content, html_sections = _aggregate_markdown(path_content, entries, path)
+            mermaid = 'class="mermaid"' in html_content
             _dump_markdown_sibling(path_content, entries, path)
             page_config = {
                 **page_config,
@@ -186,7 +192,8 @@ def main() -> None:
                             "domain": urlparse(site.info.website).netloc,
                         },
                         "jsonld": _build_jsonld(page, site.info.model_dump(), page_url),
-                    }
+                    },
+                    "mermaid": mermaid,
                 },
                 "page": page,
             },

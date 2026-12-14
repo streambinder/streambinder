@@ -139,3 +139,71 @@ def test_extract_renders_markdown_file(tmp_path: Path) -> None:
     assert '<h2 id="hello-world">Hello World</h2>' in html
     assert "<strong>bold</strong>" in html
     assert sections == [{"id": "hello-world", "name": "Hello World"}]
+
+
+def test_extract_renders_mermaid_fence_as_diagram(tmp_path: Path) -> None:
+    path = tmp_path / "page.md"
+    path.write_text(
+        "# Design\n\n```mermaid\nflowchart TB\n    classDef stage fill:#0b5394\n"
+        "    A[Fetcher] --> B[Decider]\n```\n\nAfter.\n",
+        encoding="utf-8",
+    )
+
+    html, sections = extract(str(path))
+
+    assert '<pre class="mermaid">flowchart TB' in html
+    assert "classDef stage fill:#0b5394" in html
+    assert "codehilite" not in html
+    assert sections == [{"id": "design", "name": "Design"}]
+
+
+def test_extract_renders_multiple_mermaid_fences(tmp_path: Path) -> None:
+    path = tmp_path / "page.md"
+    path.write_text(
+        "```mermaid\nflowchart TB\n    A --> B\n```\n\n```mermaid\ngraph LR\n    C --> D\n```\n",
+        encoding="utf-8",
+    )
+
+    html, _ = extract(str(path))
+
+    assert html.count('class="mermaid"') == 2
+    assert "flowchart TB" in html
+    assert "graph LR" in html
+
+
+def test_extract_escapes_mermaid_source(tmp_path: Path) -> None:
+    path = tmp_path / "page.md"
+    path.write_text('```mermaid\nflowchart TB\n    A["a < b & c > d"]\n```\n', encoding="utf-8")
+
+    html, _ = extract(str(path))
+
+    assert "&lt;" in html and "&gt;" in html and "&amp;" in html
+    assert 'A["a < b' not in html
+
+
+def test_extract_empty_mermaid_fence_renders_as_code(tmp_path: Path) -> None:
+    path = tmp_path / "page.md"
+    path.write_text("```mermaid\n```\n", encoding="utf-8")
+
+    html, _ = extract(str(path))
+
+    assert 'class="mermaid"' not in html
+
+
+def test_extract_whitespace_mermaid_fence_renders_as_code(tmp_path: Path) -> None:
+    path = tmp_path / "page.md"
+    path.write_text("```mermaid\n   \n```\n", encoding="utf-8")
+
+    html, _ = extract(str(path))
+
+    assert 'class="mermaid"' not in html
+
+
+def test_extract_keeps_other_fenced_code_highlighted(tmp_path: Path) -> None:
+    path = tmp_path / "page.md"
+    path.write_text('```python\nprint("hello")\n```\n', encoding="utf-8")
+
+    html, _ = extract(str(path))
+
+    assert "codehilite" in html
+    assert 'class="mermaid"' not in html
