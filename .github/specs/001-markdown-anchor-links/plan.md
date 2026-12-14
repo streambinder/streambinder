@@ -2,7 +2,7 @@
 
 **Branch**: `feat/markdown-anchor-links` | **Date**: 2026-12-03 | **Spec**: [spec.md](./spec.md)
 
-**Input**: Feature specification from `/specs/001-markdown-anchor-links/spec.md`
+**Input**: Feature specification from `/.github/specs/001-markdown-anchor-links/spec.md`
 
 ## Summary
 
@@ -58,7 +58,7 @@ No gate fails. No complexity tracking entry is needed.
 ### Documentation (this feature)
 
 ```text
-specs/001-markdown-anchor-links/
+.github/specs/001-markdown-anchor-links/
 ├── spec.md              # Ratified specification
 ├── plan.md              # This file
 └── tasks.md             # Task list
