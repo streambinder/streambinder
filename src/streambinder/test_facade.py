@@ -119,12 +119,16 @@ def test_mermaid_init_script_imports_esm_build() -> None:
     assert 'mermaid.initialize({ startOnLoad: true, theme: "dark" })' in script
 
 
-def test_csp_allows_mermaid_script_source() -> None:
+def test_csp_allows_mermaid_scripts_and_styles() -> None:
     # The site Content Security Policy used to be default-src 'none'
     # with no script-src, so no script could run at all and the
     # diagram stayed source text even with the correct module load.
+    # Mermaid also injects a <style> element into the rendered SVG,
+    # so style-src needs 'unsafe-inline' or every node renders
+    # black and the arrows lose their shape.
     config = (Path(__file__).resolve().parents[2] / "docker" / "lighttpd.conf").read_text(
         encoding="utf-8"
     )
 
     assert "script-src 'self' https://cdn.jsdelivr.net" in config
+    assert "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com" in config
