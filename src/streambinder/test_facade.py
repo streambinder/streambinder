@@ -97,11 +97,34 @@ def test_facade_template_loads_mermaid_as_module() -> None:
     # mermaid.min.js is an ESM bundle: loaded with a classic
     # <script src> it defines no window.mermaid global, so the
     # inline initialize call fails and the diagram stays source.
-    # The template must import the ESM build as a module instead.
+    # The template must load the init script as a module instead.
     template = (Path(__file__).resolve().parents[2] / "site" / "facade.html.j2").read_text(
         encoding="utf-8"
     )
 
     assert 'type="module"' in template
-    assert "mermaid.esm.min.mjs" in template
+    assert 'src="/js/mermaid.js"' in template
+    assert "mermaid.esm.min.mjs" not in template
     assert 'src="https://cdn.jsdelivr.net/npm/mermaid@' not in template
+
+
+def test_mermaid_init_script_imports_esm_build() -> None:
+    # The init script is an external module so the Content Security
+    # Policy can allow it without 'unsafe-inline'.
+    script = (
+        Path(__file__).resolve().parents[2] / "site" / "static" / "js" / "mermaid.js"
+    ).read_text(encoding="utf-8")
+
+    assert "mermaid.esm.min.mjs" in script
+    assert 'mermaid.initialize({ startOnLoad: true, theme: "dark" })' in script
+
+
+def test_csp_allows_mermaid_script_source() -> None:
+    # The site Content Security Policy used to be default-src 'none'
+    # with no script-src, so no script could run at all and the
+    # diagram stayed source text even with the correct module load.
+    config = (Path(__file__).resolve().parents[2] / "docker" / "lighttpd.conf").read_text(
+        encoding="utf-8"
+    )
+
+    assert "script-src 'self' https://cdn.jsdelivr.net" in config
