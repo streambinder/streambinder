@@ -1,6 +1,6 @@
 # Tasks: Markdown Anchor Links Resolve on the Published Site
 
-**Input**: Design documents from `/specs/001-markdown-anchor-links/`
+**Input**: Design documents from `/.github/specs/001-markdown-anchor-links/`
 
 **Prerequisites**: plan.md (required), spec.md (required for user stories)
 

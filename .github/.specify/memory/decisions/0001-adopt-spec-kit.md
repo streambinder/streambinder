@@ -20,20 +20,20 @@ and tasks, implementation, verification.
 2. Adopt GitHub Spec Kit with a custom layout. Decisions go to a
    `docs/` directory, against the layout of the framework.
 3. Adopt GitHub Spec Kit with the framework layout. Decisions go to a
-   register under `.specify/memory/decisions/`, in MADR format.
+   register under `.github/.specify/memory/decisions/`, in MADR format.
 
 ## Decision Outcome
 
 Chosen option: option 3.
 
 The adoption uses GitHub Spec Kit v1.2.2, pinned, with the `generic`
-integration and the command files under `.specify/commands/`. The
+integration and the command files under `.github/.specify/commands/`. The
 repository commits the Spec Kit artifacts, per the framework
 guidelines; the machine-local files stay excluded through the
 `.gitignore` that the CLI manages. The constitution derives from the
 unciae golden standard. A completed feature specification stays as
 an immutable historical record. The first bounded cycle is
-`specs/001-markdown-anchor-links`: fix the docs renderer so
+`.github/specs/001-markdown-anchor-links`: fix the docs renderer so
 cross-file `.md` links with fragments resolve to same-page anchors
 and sub-headings carry IDs.
 

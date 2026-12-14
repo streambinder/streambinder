@@ -110,7 +110,7 @@ clarification, plan, tasks, analysis, implementation, convergence.
 The specification describes the next change, never the whole system
 retroactively. Completed feature directories stay as immutable
 historical records. A significant decision goes to the decision
-register under `.specify/memory/decisions/`, in MADR format, one file
+register under `.github/.specify/memory/decisions/`, in MADR format, one file
 per decision. An accepted decision is reused; a replaced decision
 stays in the register and names its successor.
 
