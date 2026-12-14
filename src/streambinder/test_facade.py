@@ -91,3 +91,17 @@ def test_module_runs_as_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     runpy.run_module("streambinder.facade", run_name="__main__")
 
     assert (build_dir / "page" / "index.html").exists()
+
+
+def test_facade_template_loads_mermaid_as_module() -> None:
+    # mermaid.min.js is an ESM bundle: loaded with a classic
+    # <script src> it defines no window.mermaid global, so the
+    # inline initialize call fails and the diagram stays source.
+    # The template must import the ESM build as a module instead.
+    template = (Path(__file__).resolve().parents[2] / "site" / "facade.html.j2").read_text(
+        encoding="utf-8"
+    )
+
+    assert 'type="module"' in template
+    assert "mermaid.esm.min.mjs" in template
+    assert 'src="https://cdn.jsdelivr.net/npm/mermaid@' not in template
