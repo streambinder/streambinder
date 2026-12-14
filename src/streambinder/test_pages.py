@@ -261,6 +261,60 @@ def test_main_doc_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert jsonld["@type"] == "SoftwareSourceCode"
 
 
+def test_main_doc_page_without_mermaid_flags_no_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build_dir = _prepare_site(
+        tmp_path,
+        monkeypatch,
+        "  - path: /doc/proj\n"
+        "    name: Proj\n"
+        "    type: doc\n"
+        "    content: docs/proj/docs\n"
+        "    parent: pages/project.html.j2\n"
+        "    description: proj page\n",
+    )
+    docs = tmp_path / "site" / "docs" / "proj" / "docs"
+    _write(docs / "README.md", "- [Intro](intro.md)\n")
+    _write(docs / "intro.md", "# Intro\n\nintro body\n")
+    _write(
+        tmp_path / "site" / "pages" / "project.html.j2", "Doc {{ page.name }}: {{ page.content }}"
+    )
+
+    pages.main()
+
+    dumped = _read_yaml(build_dir / "doc" / "proj" / "_index.yaml")
+    assert dumped["html"]["mermaid"] is False
+
+
+def test_main_doc_page_with_mermaid_flags_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build_dir = _prepare_site(
+        tmp_path,
+        monkeypatch,
+        "  - path: /doc/proj\n"
+        "    name: Proj\n"
+        "    type: doc\n"
+        "    content: docs/proj/docs\n"
+        "    parent: pages/project.html.j2\n"
+        "    description: proj page\n",
+    )
+    docs = tmp_path / "site" / "docs" / "proj" / "docs"
+    _write(docs / "README.md", "- [Intro](intro.md)\n")
+    _write(docs / "intro.md", "# Intro\n\n```mermaid\nflowchart TB\n    A --> B\n```\n")
+    _write(
+        tmp_path / "site" / "pages" / "project.html.j2", "Doc {{ page.name }}: {{ page.content }}"
+    )
+
+    pages.main()
+
+    rendered = (build_dir / "doc" / "proj" / "_index.html").read_text(encoding="utf-8")
+    assert '<pre class="mermaid">flowchart TB' in rendered
+    dumped = _read_yaml(build_dir / "doc" / "proj" / "_index.yaml")
+    assert dumped["html"]["mermaid"] is True
+
+
 def test_main_wiki_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     build_dir = _prepare_site(
         tmp_path,
