@@ -74,8 +74,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: 0.11.12
       - run: |
           # --frozen installs the lock without checking it matches pyproject
           uv lock --check
@@ -88,8 +86,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: 0.11.12
       - run: |
           uv lock --check
           uv sync --frozen
