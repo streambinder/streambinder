@@ -56,6 +56,12 @@ jobs:
           VALIDATE_PYTHON_PYLINT: false
           # mypy runs in its own job so it can use the project's uv venv
           VALIDATE_PYTHON_MYPY: false
+          # Dispatch and manual runs have no commit range: super-linter
+          # sets the before SHA to the merge base, which is HEAD itself
+          # on master, and commitlint rejects --from equal to --to.
+          # The head commit is already linted by its push run, where
+          # the empty value keeps the default enabled state.
+          VALIDATE_GIT_COMMITLINT: ${{ github.event_name != 'push' && 'false' || '' }}
           # IGNORE_GITIGNORED_FILES dropped: super-linter 8.7.0 appends an
           # unsupported --gitignore flag to the jscpd/cpd binary when it's set,
           # crashing JSCPD. Removing it keeps copy-paste detection working.
