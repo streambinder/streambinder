@@ -22,6 +22,15 @@ def _write(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
+def _write_templates(tmp_path: Path, stem: str, html: str, markdown: str | None = None) -> None:
+    """write a paired html and markdown template fixture."""
+    _write(tmp_path / "site" / "pages" / f"{stem}.html.j2", html)
+    _write(
+        tmp_path / "site" / "pages" / f"{stem}.md.j2",
+        html if markdown is None else markdown,
+    )
+
+
 def _load_jsonld(page: dict[str, Any], info: dict[str, Any]) -> dict[str, Any]:
     raw = pages._build_jsonld(page, info, "https://example.com/page")
     parsed: dict[str, Any] = json.loads(raw)
@@ -136,27 +145,74 @@ def test_aggregate_markdown_deduplicates_headings_across_files(tmp_path: Path) -
     assert '<h3 id="notes-1">Notes</h3>' in html
 
 
-def test_dump_markdown_sibling_plain_entries(tmp_path: Path) -> None:
+def test_raw_markdown_plain_entries(tmp_path: Path) -> None:
     content = tmp_path / "content"
     _write(content / "alpha.md", "# Alpha\n")
     _write(content / "beta.md", "# Beta\n")
-    dest = tmp_path / "build"
-    dest.mkdir()
 
-    pages._dump_markdown_sibling(str(content), ["alpha.md", "beta.md"], str(dest))
+    raw = pages._raw_markdown(str(content), ["alpha.md", "beta.md"])
 
-    assert (dest / "index.md").read_text(encoding="utf-8") == "# Alpha\n\n# Beta\n"
+    assert raw == "# Alpha\n\n# Beta\n"
 
 
-def test_dump_markdown_sibling_wiki_entries(tmp_path: Path) -> None:
+def test_raw_markdown_wiki_entries(tmp_path: Path) -> None:
     content = tmp_path / "content"
     _write(content / "Guide.md", "# Guide\n")
-    dest = tmp_path / "build"
-    dest.mkdir()
 
-    pages._dump_markdown_sibling(str(content), ["- [Guide](Guide)"], str(dest))
+    raw = pages._raw_markdown(str(content), ["- [Guide](Guide)"])
 
-    assert (dest / "index.md").read_text(encoding="utf-8") == "# Guide\n"
+    assert raw == "# Guide\n"
+
+
+def test_markdown_template_derives_paired_name() -> None:
+    assert pages._markdown_template("site/pages/about.html.j2") == "site/pages/about.md.j2"
+
+
+def test_markdown_template_rejects_other_names() -> None:
+    with pytest.raises(ValueError, match="does not end with"):
+        pages._markdown_template("site/pages/about.j2")
+
+
+def test_variant_groups_group_by_kind() -> None:
+    page = {
+        "variants": [
+            {"name": "Personal english", "url": "https://example.com/en.pdf"},
+            {"name": "Personal italian", "url": "https://example.com/it.pdf"},
+            {"name": "EuroPass", "url": "https://example.com/eu.pdf"},
+        ]
+    }
+
+    assert pages._variant_groups(page) == [
+        {
+            "kind": "Personal",
+            "variants": [
+                {"label": "english", "url": "https://example.com/en.pdf"},
+                {"label": "italian", "url": "https://example.com/it.pdf"},
+            ],
+        },
+        {
+            "kind": "EuroPass",
+            "variants": [{"label": "EuroPass", "url": "https://example.com/eu.pdf"}],
+        },
+    ]
+    assert pages._variant_groups({}) == []
+
+
+def test_ensure_trailing_newline(tmp_path: Path) -> None:
+    missing = tmp_path / "missing.md"
+    missing.write_text("body", encoding="utf-8")
+    present = tmp_path / "present.md"
+    present.write_text("body\n", encoding="utf-8")
+    empty = tmp_path / "empty.md"
+    empty.write_text("", encoding="utf-8")
+
+    pages._ensure_trailing_newline(str(missing))
+    pages._ensure_trailing_newline(str(present))
+    pages._ensure_trailing_newline(str(empty))
+
+    assert missing.read_text(encoding="utf-8") == "body\n"
+    assert present.read_text(encoding="utf-8") == "body\n"
+    assert empty.read_text(encoding="utf-8") == ""
 
 
 def _prepare_site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pages_yaml: str) -> Path:
@@ -185,9 +241,11 @@ def test_main_generic_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         "    name: About\n"
         "    description: about page\n",
     )
-    _write(
-        tmp_path / "site" / "pages" / "about.html.j2",
+    _write_templates(
+        tmp_path,
+        "about",
         "About {{ page.name }} of {{ info.name }}",
+        "# {{ page.name }}\n\nAbout {{ page.name }} of {{ info.name }}",
     )
 
     pages.main()
@@ -203,7 +261,7 @@ def test_main_generic_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert dumped["html"]["head"]["jsonld"] == ""
     assert dumped["page"]["type"] == "generic"
     sibling = (build_dir / "about" / "index.md").read_text(encoding="utf-8")
-    assert sibling == "About About of Test Person\n"
+    assert sibling == "# About\n\nAbout About of Test Person\n"
 
 
 def test_main_link_page_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -220,9 +278,11 @@ def test_main_link_page_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         "    url: https://example.com/ext\n"
         "    description: external project\n",
     )
-    _write(
-        tmp_path / "site" / "pages" / "about.html.j2",
+    _write_templates(
+        tmp_path,
+        "about",
         "About {{ page.name }} of {{ info.name }}",
+        "# {{ page.name }}\n\nAbout {{ page.name }} of {{ info.name }}",
     )
 
     pages.main()
@@ -250,9 +310,11 @@ def test_main_doc_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _write(docs / "intro.md", "# Intro\n\nintro body\n")
     _write(docs / "guide.md", "# Guide\n\nguide body\n")
     _write(docs / "assets" / "asset.txt", "asset")
-    _write(
-        tmp_path / "site" / "pages" / "project.html.j2",
+    _write_templates(
+        tmp_path,
+        "project",
         "Doc {{ page.name }}: {{ page.content }}",
+        "# {{ page.name }}\n\n{{ page.markdown_content }}",
     )
 
     pages.main()
@@ -262,7 +324,7 @@ def test_main_doc_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert '<h2 id="intro">Intro</h2>' in rendered
     assert '<h2 id="guide">Guide</h2>' in rendered
     sibling = (build_dir / "doc" / "proj" / "index.md").read_text(encoding="utf-8")
-    assert sibling == "# Intro\n\nintro body\n\n# Guide\n\nguide body\n"
+    assert sibling == "# Proj\n\n# Intro\n\nintro body\n\n# Guide\n\nguide body\n"
     assert (build_dir / "doc" / "proj" / "assets" / "asset.txt").exists()
     dumped = _read_yaml(build_dir / "doc" / "proj" / "_index.yaml")
     jsonld = json.loads(dumped["html"]["head"]["jsonld"])
@@ -285,10 +347,7 @@ def test_main_doc_page_without_mermaid_flags_no_script(
     docs = tmp_path / "site" / "docs" / "proj" / "docs"
     _write(docs / "README.md", "- [Intro](intro.md)\n")
     _write(docs / "intro.md", "# Intro\n\nintro body\n")
-    _write(
-        tmp_path / "site" / "pages" / "project.html.j2",
-        "Doc {{ page.name }}: {{ page.content }}",
-    )
+    _write_templates(tmp_path, "project", "Doc {{ page.name }}: {{ page.content }}")
 
     pages.main()
 
@@ -312,10 +371,7 @@ def test_main_doc_page_with_mermaid_flags_script(
     docs = tmp_path / "site" / "docs" / "proj" / "docs"
     _write(docs / "README.md", "- [Intro](intro.md)\n")
     _write(docs / "intro.md", "# Intro\n\n```mermaid\nflowchart TB\n    A --> B\n```\n")
-    _write(
-        tmp_path / "site" / "pages" / "project.html.j2",
-        "Doc {{ page.name }}: {{ page.content }}",
-    )
+    _write_templates(tmp_path, "project", "Doc {{ page.name }}: {{ page.content }}")
 
     pages.main()
 
@@ -341,9 +397,11 @@ def test_main_wiki_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     _write(wiki / "Intro.md", "# Wiki Intro\n\nintro body\n")
     _write(wiki / "Guide.md", "# Wiki Guide\n\nguide body\n")
     _write(wiki / "assets" / "asset.txt", "asset")
-    _write(
-        tmp_path / "site" / "pages" / "project.html.j2",
+    _write_templates(
+        tmp_path,
+        "project",
         "Wiki {{ page.name }}: {{ page.content }}",
+        "# {{ page.name }}\n\n{{ page.markdown_content }}",
     )
 
     pages.main()
@@ -353,7 +411,7 @@ def test_main_wiki_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     assert '<h2 id="wiki-intro">Wiki Intro</h2>' in rendered
     assert '<h2 id="wiki-guide">Wiki Guide</h2>' in rendered
     sibling = (build_dir / "doc" / "wiki" / "index.md").read_text(encoding="utf-8")
-    assert sibling == "# Wiki Intro\n\nintro body\n\n# Wiki Guide\n\nguide body\n"
+    assert sibling == "# Wiki\n\n# Wiki Intro\n\nintro body\n\n# Wiki Guide\n\nguide body\n"
     assert (build_dir / "doc" / "wiki" / "assets" / "asset.txt").exists()
 
 
@@ -382,7 +440,12 @@ def test_main_prefetch_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         "    parent: pages/resume.html.j2\n"
         "    description: resume page\n",
     )
-    _write(tmp_path / "site" / "pages" / "resume.html.j2", "Resume: {{ prefetch }}")
+    _write_templates(
+        tmp_path,
+        "resume",
+        "Resume: {{ prefetch }}",
+        "# {{ page.name }}\n\n{{ markdown_source }}",
+    )
 
     def fake_urlopen(url: str, timeout: int = 0) -> _FakeResponse:
         return _FakeResponse(b"<h1>Hidden Title</h1><p>kept body</p>")
@@ -394,7 +457,7 @@ def test_main_prefetch_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     rendered = (build_dir / "resume" / "_index.html").read_text(encoding="utf-8")
     assert rendered == "Resume: <p>kept body</p>"
     sibling = (build_dir / "resume" / "index.md").read_text(encoding="utf-8")
-    assert sibling == "Resume:\n\nkept body\n"
+    assert sibling == "# Resume\n\n"
 
 
 def test_main_prefetch_page_with_release_tag(
@@ -410,7 +473,7 @@ def test_main_prefetch_page_with_release_tag(
         "    parent: pages/resume.html.j2\n"
         "    description: resume page\n",
     )
-    _write(tmp_path / "site" / "pages" / "resume.html.j2", "Resume: {{ prefetch }}")
+    _write_templates(tmp_path, "resume", "Resume: {{ prefetch }}")
     monkeypatch.setenv("ERRO_RELEASE_TAG", "v1.2.3")
     requested: list[str] = []
 
@@ -436,14 +499,14 @@ def test_module_runs_as_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         "    name: About\n"
         "    description: about page\n",
     )
-    _write(tmp_path / "site" / "pages" / "about.html.j2", "About {{ page.name }}")
+    _write_templates(tmp_path, "about", "About {{ page.name }}")
 
     runpy.run_module("streambinder.pages", run_name="__main__")
 
     assert (build_dir / "about" / "_index.html").exists()
 
 
-def test_main_generic_page_variant_converts_body(
+def test_main_generic_page_renders_paired_markdown_template(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     build_dir = _prepare_site(
@@ -454,10 +517,12 @@ def test_main_generic_page_variant_converts_body(
         "    name: Projects\n"
         "    description: projects page\n",
     )
-    _write(
-        tmp_path / "site" / "pages" / "projects.html.j2",
+    _write_templates(
+        tmp_path,
+        "projects",
         '<main><h1>Projects</h1><ul><li><a href="/doc/proj">Proj</a></li></ul>'
         "<pre>key line</pre></main>",
+        "# Projects\n\n- [Proj](/doc/proj)\n\n```\nkey line\n```",
     )
 
     pages.main()
@@ -487,7 +552,21 @@ def test_main_prefetch_page_with_markdown_source(
         "      - name: EuroPass english\n"
         "        url: https://example.com/europass_en.pdf\n",
     )
-    _write(tmp_path / "site" / "pages" / "resume.html.j2", "Resume: {{ prefetch }}")
+    _write_templates(
+        tmp_path,
+        "resume",
+        "Resume: {{ prefetch }} "
+        "{! for group in variant_groups !}{{ group.kind }}:"
+        "{! for resume in group.variants !}{{ resume.label }};{! endfor !}{! endfor !}",
+        "# {{ page.name }}\n\n"
+        "## Download\n\n"
+        "{! for group in variant_groups !}"
+        "- {{ group.kind }}: "
+        "{! for resume in group.variants !}[{{ resume.label }}]({{ resume.url }})"
+        "{! if not loop.last !} \u00b7 {! endif !}{! endfor !}\n\n"
+        "{! endfor !}\n\n"
+        "{{ markdown_source }}",
+    )
     monkeypatch.setenv("ERRO_RELEASE_TAG", "v1.2.3")
     requested: list[str] = []
 
@@ -505,6 +584,8 @@ def test_main_prefetch_page_with_markdown_source(
         "https://example.com/releases/download/v1.2.3/web_en.html",
         "https://example.com/releases/download/v1.2.3/plain_en.txt",
     ]
+    rendered = (build_dir / "resume" / "_index.html").read_text(encoding="utf-8")
+    assert rendered == "Resume: <p>body</p> Personal:english;italian;EuroPass:english;"
     sibling = (build_dir / "resume" / "index.md").read_text(encoding="utf-8")
     assert sibling == (
         "# Resume\n\n"
@@ -514,3 +595,20 @@ def test_main_prefetch_page_with_markdown_source(
         "- EuroPass: [english](https://example.com/europass_en.pdf)\n\n"
         "Test Person\n===========\n\nbody\n"
     )
+
+
+def test_main_missing_markdown_template_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _prepare_site(
+        tmp_path,
+        monkeypatch,
+        "  - path: /about\n"
+        "    content: pages/about.html.j2\n"
+        "    name: About\n"
+        "    description: about page\n",
+    )
+    _write(tmp_path / "site" / "pages" / "about.html.j2", "About {{ page.name }}")
+
+    with pytest.raises(FileNotFoundError, match="missing markdown template"):
+        pages.main()

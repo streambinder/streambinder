@@ -1,0 +1,10 @@
+# {{ page.name }}
+
+## Download
+
+{! for group in variant_groups !}
+- {{ group.kind }}: {! for resume in group.variants !}[{{ resume.label }}]({{ resume.url }}){! if not loop.last !} · {! endif !}{! endfor !}
+
+{! endfor !}
+
+{{ markdown_source }}

@@ -1,0 +1,11 @@
+# {{ page.name }}
+
+{! for entry in pages|selectattr("type", "in", "doc,wiki,link")|selectattr("alive") !}
+- [{{ entry.name }}]({! if entry.type == "link" !}{{ entry.url }}{! else !}{{ entry.path }}{! endif !}): {{ entry.caption }}
+{! endfor !}
+
+## Archived
+
+{! for entry in pages|selectattr("type", "in", "doc,wiki,link")|rejectattr("alive") !}
+- [{{ entry.name }}]({! if entry.type == "link" !}{{ entry.url }}{! else !}{{ entry.path }}{! endif !}): {{ entry.caption }}
+{! endfor !}

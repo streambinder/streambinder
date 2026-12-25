@@ -1,0 +1,17 @@
+# [{{ page.name }}]({{ page.url }})
+
+{{ page.caption }}
+{! if not page.alive !}
+
+> This project is no more under active development.
+> This may affect its usage in unpredictable and unguaranteed ways.
+{! endif !}
+
+{! if page.url !}
+- [GitHub]({{ page.url }})
+{! endif !}
+{! for section in page.sections !}
+- [{{ section.name }}](#{{ section.id }})
+{! endfor !}
+
+{{ page.markdown_content }}
