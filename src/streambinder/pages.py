@@ -11,8 +11,6 @@ from typing import Any
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
-from markdownify import markdownify
-
 from streambinder.config import Config as config
 from streambinder.config import load_site
 from streambinder.ext_html import title
@@ -91,14 +89,30 @@ def _aggregate_markdown(
     return collapse_heading_gaps(html_content), html_sections
 
 
-def _dump_markdown_sibling(path_content: str, entries: list[str], dest: str) -> None:
-    """write the raw markdown sources of a page concatenated into a sibling index.md."""
+def _raw_markdown(path_content: str, entries: list[str]) -> str:
+    """concatenate the raw markdown sources of a page for its markdown template."""
     md_concat = ""
     for md_page in _entry_pages(entries):
         with open(os.path.join(path_content, md_page), encoding="utf-8") as md_fd:
             md_concat += md_fd.read().rstrip() + "\n\n"
-    with open(os.path.join(dest, "index.md"), "w", encoding="utf-8") as md_fd:
-        md_fd.write(md_concat.rstrip() + "\n")
+    return md_concat.rstrip() + "\n"
+
+
+def _markdown_template(html_template: str) -> str:
+    """derive the markdown template paired with an html template."""
+    suffix = ".html.j2"
+    if not html_template.endswith(suffix):
+        raise ValueError(f"html template does not end with {suffix}: {html_template}")
+    return html_template[: -len(suffix)] + ".md.j2"
+
+
+def _variant_groups(page: dict[str, Any]) -> list[dict[str, Any]]:
+    """group download variants by kind for the html and markdown templates."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for variant in page.get("variants") or []:
+        kind, _, label = variant["name"].partition(" ")
+        groups.setdefault(kind, []).append({"label": label or kind, "url": variant["url"]})
+    return [{"kind": kind, "variants": variants} for kind, variants in groups.items()]
 
 
 def _release_url(url: str) -> str:
@@ -119,33 +133,13 @@ def _fetch(url: str) -> str:
     return content
 
 
-def _dump_converted_sibling(path_html: str, dest: str) -> None:
-    """write the rendered page body converted to markdown into a sibling index.md."""
-    with open(path_html, encoding="utf-8") as html_fd:
-        body = html_fd.read()
-    converted = markdownify(body, heading_style="ATX", bullets="-")
-    converted = re.sub(r"\n{3,}", "\n\n", converted).strip() + "\n"
-    with open(os.path.join(dest, "index.md"), "w", encoding="utf-8") as md_fd:
-        md_fd.write(converted)
-
-
-def _dump_source_sibling(page: dict[str, Any], dest: str) -> None:
-    """write the markdown source a page names in its configuration into a
-    sibling index.md, under the download links of its variants."""
-    sections = [f"# {page['name']}"]
-    variants = page.get("variants") or []
-    if variants:
-        groups: dict[str, list[dict[str, Any]]] = {}
-        for variant in variants:
-            groups.setdefault(variant["name"].split(" ")[0], []).append(variant)
-        lines = []
-        for kind, group in groups.items():
-            links = " · ".join(f"[{v['name'].split(' ', 1)[1]}]({v['url']})" for v in group)
-            lines.append(f"- {kind}: {links}")
-        sections.append("## Download\n\n" + "\n".join(lines))
-    sections.append(_fetch(page["markdown"]).strip())
-    with open(os.path.join(dest, "index.md"), "w", encoding="utf-8") as md_fd:
-        md_fd.write("\n\n".join(sections) + "\n")
+def _ensure_trailing_newline(path: str) -> None:
+    """end a rendered markdown file with exactly the newline it may lack."""
+    with open(path, encoding="utf-8") as fd:
+        content = fd.read()
+    if content and not content.endswith("\n"):
+        with open(path, "a", encoding="utf-8") as fd:
+            fd.write("\n")
 
 
 def main() -> None:
@@ -175,37 +169,20 @@ def main() -> None:
         # the page loads the Mermaid script only when its rendered
         # html holds a diagram; generic and prefetch pages never do
         mermaid = False
-        # doc and wiki pages write their raw sources as the markdown
-        # sibling; every other page gets one after the body renders
-        sibling = False
 
-        if os.path.isdir(path_content) and page["type"] == "doc":
-            entries = _doc_entries(os.path.join(path_content, "README.md"))
+        if os.path.isdir(path_content) and page["type"] in ("doc", "wiki"):
+            if page["type"] == "doc":
+                entries = _doc_entries(os.path.join(path_content, "README.md"))
+            else:
+                entries = _wiki_entries(os.path.join(path_content, "Home.md"))
             html_content, html_sections = _aggregate_markdown(path_content, entries, path)
             mermaid = 'class="mermaid"' in html_content
-            _dump_markdown_sibling(path_content, entries, path)
-            sibling = True
             page_config = {
                 **page_config,
                 "page": {
                     **page_config["page"],
                     "content": html_content,
-                    "sections": html_sections,
-                },
-            }
-            path_content = os.path.join("site", page["parent"])
-        # wiki page
-        elif os.path.isdir(path_content) and page["type"] == "wiki":
-            entries = _wiki_entries(os.path.join(path_content, "Home.md"))
-            html_content, html_sections = _aggregate_markdown(path_content, entries, path)
-            mermaid = 'class="mermaid"' in html_content
-            _dump_markdown_sibling(path_content, entries, path)
-            sibling = True
-            page_config = {
-                **page_config,
-                "page": {
-                    **page_config["page"],
-                    "content": html_content,
+                    "markdown_content": _raw_markdown(path_content, entries),
                     "sections": html_sections,
                 },
             }
@@ -215,19 +192,23 @@ def main() -> None:
             # strip h1 from prefetched content — the page template provides its own
             prefetch_html = _fetch(page["content"])
             prefetch_html = re.sub(r"<h1[^>]*>.*?</h1>", "", prefetch_html, flags=re.DOTALL)
+            markdown_source = _fetch(page["markdown"]).strip() if page.get("markdown") else ""
             page_config = {
                 **page_config,
                 "prefetch": prefetch_html,
+                "markdown_source": markdown_source,
+                "variant_groups": _variant_groups(page),
             }
             path_content = os.path.join("site", page["parent"])
 
-        # parse and dump
+        # every built page renders both presentations from paired templates
+        path_markdown_template = _markdown_template(path_content)
+        if not os.path.isfile(path_markdown_template):
+            raise FileNotFoundError(f"missing markdown template: {path_markdown_template}")
+        path_markdown = os.path.join(path, "index.md")
         parse(template=path_content, output=path_html, config=page_config)
-        if not sibling:
-            if page.get("markdown"):
-                _dump_source_sibling(page, path)
-            else:
-                _dump_converted_sibling(path_html, path)
+        parse(template=path_markdown_template, output=path_markdown, config=page_config)
+        _ensure_trailing_newline(path_markdown)
         page_url = site.info.website + page["path"]
         config.dump_yaml(
             path_yaml,
