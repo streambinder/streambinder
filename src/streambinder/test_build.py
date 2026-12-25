@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from streambinder import build, facade, minify, pages, sitemap
+from streambinder import build, facade, llms, minify, pages, sitemap
 
 
 def _prepare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, list[str]]:
@@ -15,6 +15,7 @@ def _prepare(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, lis
         (pages, "pages"),
         (facade, "facade"),
         (sitemap, "sitemap"),
+        (llms, "llms"),
         (minify, "minify"),
     ):
         monkeypatch.setattr(module, "main", lambda name=name: calls.append(name))
@@ -41,7 +42,7 @@ def test_main_runs_steps_in_order_and_cleans(
 
     build.main()
 
-    assert calls == ["pages", "facade", "sitemap", "minify"]
+    assert calls == ["pages", "facade", "sitemap", "llms", "minify"]
     assert (build_dir / "doc" / "index.html").exists()
     assert (build_dir / "doc" / "index.md").exists()
     assert (build_dir / "doc" / "photo.png").exists()
@@ -56,5 +57,5 @@ def test_module_runs_as_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
 
     runpy.run_module("streambinder.build", run_name="__main__")
 
-    assert calls == ["pages", "facade", "sitemap", "minify"]
+    assert calls == ["pages", "facade", "sitemap", "llms", "minify"]
     assert (build_dir / "robots.txt").exists()

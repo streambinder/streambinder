@@ -11,6 +11,8 @@ from typing import Any
 from urllib.parse import urlparse
 from urllib.request import urlopen
 
+from markdownify import markdownify
+
 from streambinder.config import Config as config
 from streambinder.config import load_site
 from streambinder.ext_html import title
@@ -99,6 +101,53 @@ def _dump_markdown_sibling(path_content: str, entries: list[str], dest: str) -> 
         md_fd.write(md_concat.rstrip() + "\n")
 
 
+def _release_url(url: str) -> str:
+    """pin a release download url to the dispatched tag, when one is set.
+
+    The tag propagates through the dispatch payload; without it the
+    /latest/ form can serve stale content for ~5min after a release.
+    """
+    tag = os.environ.get("ERRO_RELEASE_TAG", "").strip()
+    if tag:
+        return url.replace("/releases/latest/download/", f"/releases/download/{tag}/")
+    return url
+
+
+def _fetch(url: str) -> str:
+    with urlopen(_release_url(url), timeout=30) as response:
+        content: str = response.read().decode("utf-8")
+    return content
+
+
+def _dump_converted_sibling(path_html: str, dest: str) -> None:
+    """write the rendered page body converted to markdown into a sibling index.md."""
+    with open(path_html, encoding="utf-8") as html_fd:
+        body = html_fd.read()
+    converted = markdownify(body, heading_style="ATX", bullets="-")
+    converted = re.sub(r"\n{3,}", "\n\n", converted).strip() + "\n"
+    with open(os.path.join(dest, "index.md"), "w", encoding="utf-8") as md_fd:
+        md_fd.write(converted)
+
+
+def _dump_source_sibling(page: dict[str, Any], dest: str) -> None:
+    """write the markdown source a page names in its configuration into a
+    sibling index.md, under the download links of its variants."""
+    sections = [f"# {page['name']}"]
+    variants = page.get("variants") or []
+    if variants:
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for variant in variants:
+            groups.setdefault(variant["name"].split(" ")[0], []).append(variant)
+        lines = []
+        for kind, group in groups.items():
+            links = " · ".join(f"[{v['name'].split(' ', 1)[1]}]({v['url']})" for v in group)
+            lines.append(f"- {kind}: {links}")
+        sections.append("## Download\n\n" + "\n".join(lines))
+    sections.append(_fetch(page["markdown"]).strip())
+    with open(os.path.join(dest, "index.md"), "w", encoding="utf-8") as md_fd:
+        md_fd.write("\n\n".join(sections) + "\n")
+
+
 def main() -> None:
     config_website = config.new("site/website.yml")
     if config_website is None:
@@ -126,12 +175,16 @@ def main() -> None:
         # the page loads the Mermaid script only when its rendered
         # html holds a diagram; generic and prefetch pages never do
         mermaid = False
+        # doc and wiki pages write their raw sources as the markdown
+        # sibling; every other page gets one after the body renders
+        sibling = False
 
         if os.path.isdir(path_content) and page["type"] == "doc":
             entries = _doc_entries(os.path.join(path_content, "README.md"))
             html_content, html_sections = _aggregate_markdown(path_content, entries, path)
             mermaid = 'class="mermaid"' in html_content
             _dump_markdown_sibling(path_content, entries, path)
+            sibling = True
             page_config = {
                 **page_config,
                 "page": {
@@ -147,6 +200,7 @@ def main() -> None:
             html_content, html_sections = _aggregate_markdown(path_content, entries, path)
             mermaid = 'class="mermaid"' in html_content
             _dump_markdown_sibling(path_content, entries, path)
+            sibling = True
             page_config = {
                 **page_config,
                 "page": {
@@ -158,17 +212,8 @@ def main() -> None:
             path_content = os.path.join("site", page["parent"])
         # prebuilt page
         elif page["type"] == "prefetch":
-            prefetch_url = page["content"]
-            # pin to a specific erro release when the tag is propagated through the dispatch payload,
-            # otherwise fall back to /latest/ which can serve stale content for ~5min after a release
-            erro_tag = os.environ.get("ERRO_RELEASE_TAG", "").strip()
-            if erro_tag:
-                prefetch_url = prefetch_url.replace(
-                    "/releases/latest/download/", f"/releases/download/{erro_tag}/"
-                )
             # strip h1 from prefetched content — the page template provides its own
-            with urlopen(prefetch_url, timeout=30) as response:
-                prefetch_html = response.read().decode("utf-8")
+            prefetch_html = _fetch(page["content"])
             prefetch_html = re.sub(r"<h1[^>]*>.*?</h1>", "", prefetch_html, flags=re.DOTALL)
             page_config = {
                 **page_config,
@@ -178,6 +223,11 @@ def main() -> None:
 
         # parse and dump
         parse(template=path_content, output=path_html, config=page_config)
+        if not sibling:
+            if page.get("markdown"):
+                _dump_source_sibling(page, path)
+            else:
+                _dump_converted_sibling(path_html, path)
         page_url = site.info.website + page["path"]
         config.dump_yaml(
             path_yaml,

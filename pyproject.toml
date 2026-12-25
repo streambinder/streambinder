@@ -15,6 +15,7 @@ dependencies = [
   "Pygments",
   "PyYAML",
   "pydantic",
+  "markdownify>=1.2.4",
 ]
 
 [dependency-groups]
