@@ -81,7 +81,10 @@ def test_build_jsonld_software_source_code() -> None:
 
 def test_doc_entries_extracts_filenames_in_order(tmp_path: Path) -> None:
     index = tmp_path / "README.md"
-    _write(index, "# Docs\n\n- [Intro](intro.md)\n- [Guide](guide.md)\nSee https://x.test\n")
+    _write(
+        index,
+        "# Docs\n\n- [Intro](intro.md)\n- [Guide](guide.md)\nSee https://x.test\n",
+    )
 
     assert pages._doc_entries(str(index)) == ["intro.md", "guide.md"]
 
@@ -183,7 +186,8 @@ def test_main_generic_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         "    description: about page\n",
     )
     _write(
-        tmp_path / "site" / "pages" / "about.html.j2", "About {{ page.name }} of {{ info.name }}"
+        tmp_path / "site" / "pages" / "about.html.j2",
+        "About {{ page.name }} of {{ info.name }}",
     )
 
     pages.main()
@@ -198,6 +202,8 @@ def test_main_generic_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert metadata["domain"] == "example.com"
     assert dumped["html"]["head"]["jsonld"] == ""
     assert dumped["page"]["type"] == "generic"
+    sibling = (build_dir / "about" / "index.md").read_text(encoding="utf-8")
+    assert sibling == "About About of Test Person\n"
 
 
 def test_main_link_page_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -215,7 +221,8 @@ def test_main_link_page_is_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         "    description: external project\n",
     )
     _write(
-        tmp_path / "site" / "pages" / "about.html.j2", "About {{ page.name }} of {{ info.name }}"
+        tmp_path / "site" / "pages" / "about.html.j2",
+        "About {{ page.name }} of {{ info.name }}",
     )
 
     pages.main()
@@ -244,7 +251,8 @@ def test_main_doc_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _write(docs / "guide.md", "# Guide\n\nguide body\n")
     _write(docs / "assets" / "asset.txt", "asset")
     _write(
-        tmp_path / "site" / "pages" / "project.html.j2", "Doc {{ page.name }}: {{ page.content }}"
+        tmp_path / "site" / "pages" / "project.html.j2",
+        "Doc {{ page.name }}: {{ page.content }}",
     )
 
     pages.main()
@@ -278,7 +286,8 @@ def test_main_doc_page_without_mermaid_flags_no_script(
     _write(docs / "README.md", "- [Intro](intro.md)\n")
     _write(docs / "intro.md", "# Intro\n\nintro body\n")
     _write(
-        tmp_path / "site" / "pages" / "project.html.j2", "Doc {{ page.name }}: {{ page.content }}"
+        tmp_path / "site" / "pages" / "project.html.j2",
+        "Doc {{ page.name }}: {{ page.content }}",
     )
 
     pages.main()
@@ -304,7 +313,8 @@ def test_main_doc_page_with_mermaid_flags_script(
     _write(docs / "README.md", "- [Intro](intro.md)\n")
     _write(docs / "intro.md", "# Intro\n\n```mermaid\nflowchart TB\n    A --> B\n```\n")
     _write(
-        tmp_path / "site" / "pages" / "project.html.j2", "Doc {{ page.name }}: {{ page.content }}"
+        tmp_path / "site" / "pages" / "project.html.j2",
+        "Doc {{ page.name }}: {{ page.content }}",
     )
 
     pages.main()
@@ -332,7 +342,8 @@ def test_main_wiki_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     _write(wiki / "Guide.md", "# Wiki Guide\n\nguide body\n")
     _write(wiki / "assets" / "asset.txt", "asset")
     _write(
-        tmp_path / "site" / "pages" / "project.html.j2", "Wiki {{ page.name }}: {{ page.content }}"
+        tmp_path / "site" / "pages" / "project.html.j2",
+        "Wiki {{ page.name }}: {{ page.content }}",
     )
 
     pages.main()
@@ -382,6 +393,8 @@ def test_main_prefetch_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     rendered = (build_dir / "resume" / "_index.html").read_text(encoding="utf-8")
     assert rendered == "Resume: <p>kept body</p>"
+    sibling = (build_dir / "resume" / "index.md").read_text(encoding="utf-8")
+    assert sibling == "Resume:\n\nkept body\n"
 
 
 def test_main_prefetch_page_with_release_tag(
@@ -428,3 +441,76 @@ def test_module_runs_as_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     runpy.run_module("streambinder.pages", run_name="__main__")
 
     assert (build_dir / "about" / "_index.html").exists()
+
+
+def test_main_generic_page_variant_converts_body(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build_dir = _prepare_site(
+        tmp_path,
+        monkeypatch,
+        "  - path: /doc\n"
+        "    content: pages/projects.html.j2\n"
+        "    name: Projects\n"
+        "    description: projects page\n",
+    )
+    _write(
+        tmp_path / "site" / "pages" / "projects.html.j2",
+        '<main><h1>Projects</h1><ul><li><a href="/doc/proj">Proj</a></li></ul>'
+        "<pre>key line</pre></main>",
+    )
+
+    pages.main()
+
+    sibling = (build_dir / "doc" / "index.md").read_text(encoding="utf-8")
+    assert sibling == "# Projects\n\n- [Proj](/doc/proj)\n\n```\nkey line\n```\n"
+
+
+def test_main_prefetch_page_with_markdown_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    build_dir = _prepare_site(
+        tmp_path,
+        monkeypatch,
+        "  - path: /resume\n"
+        "    name: Resume\n"
+        "    type: prefetch\n"
+        "    content: https://example.com/releases/latest/download/web_en.html\n"
+        "    markdown: https://example.com/releases/latest/download/plain_en.txt\n"
+        "    parent: pages/resume.html.j2\n"
+        "    description: resume page\n"
+        "    variants:\n"
+        "      - name: Personal english\n"
+        "        url: https://example.com/personal_en.pdf\n"
+        "      - name: Personal italian\n"
+        "        url: https://example.com/personal_it.pdf\n"
+        "      - name: EuroPass english\n"
+        "        url: https://example.com/europass_en.pdf\n",
+    )
+    _write(tmp_path / "site" / "pages" / "resume.html.j2", "Resume: {{ prefetch }}")
+    monkeypatch.setenv("ERRO_RELEASE_TAG", "v1.2.3")
+    requested: list[str] = []
+
+    def fake_urlopen(url: str, timeout: int = 0) -> _FakeResponse:
+        requested.append(url)
+        if url.endswith(".txt"):
+            return _FakeResponse(b"Test Person\n===========\n\nbody\n")
+        return _FakeResponse(b"<p>body</p>")
+
+    monkeypatch.setattr(pages, "urlopen", fake_urlopen)
+
+    pages.main()
+
+    assert requested == [
+        "https://example.com/releases/download/v1.2.3/web_en.html",
+        "https://example.com/releases/download/v1.2.3/plain_en.txt",
+    ]
+    sibling = (build_dir / "resume" / "index.md").read_text(encoding="utf-8")
+    assert sibling == (
+        "# Resume\n\n"
+        "## Download\n\n"
+        "- Personal: [english](https://example.com/personal_en.pdf)"
+        " \u00b7 [italian](https://example.com/personal_it.pdf)\n"
+        "- EuroPass: [english](https://example.com/europass_en.pdf)\n\n"
+        "Test Person\n===========\n\nbody\n"
+    )

@@ -7,6 +7,8 @@
     <title>{{ html.head.title }}</title>
     <meta name="description" content="{{ html.head.metadata.description }}" />
     <link rel="canonical" href="{{ html.head.metadata.url }}" />
+    {! set md_href = '/index.md' if page.path == '/' else page.path + '/index.md' !}
+    <link rel="alternate" type="text/markdown" href="{{ md_href }}" />
     {! if page.noindex !}
     <meta name="robots" content="noindex" />
     {! endif !}

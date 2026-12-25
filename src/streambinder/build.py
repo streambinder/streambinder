@@ -6,7 +6,7 @@ import os
 import shutil
 from pathlib import Path
 
-from streambinder import facade, minify, pages, sitemap
+from streambinder import facade, llms, minify, pages, sitemap
 
 _KEEP_NAMES = {"index.html", "index.md"}
 _KEEP_SUFFIXES = {".jpg", ".png", ".gif", ".svg"}
@@ -37,6 +37,7 @@ def main() -> None:
     _clean(build_dir)
     _copy_static(build_dir)
     sitemap.main()
+    llms.main()
     minify.main()
 
 

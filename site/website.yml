@@ -48,6 +48,7 @@ pages:
     name: Resume
     type: prefetch
     content: https://github.com/streambinder/erro/releases/latest/download/web_en.html
+    markdown: https://github.com/streambinder/erro/releases/latest/download/plain_en.txt
     parent: pages/resume.html.j2
     description: &proj-caption-erro That cool thing to look interesting in the world of work
     jsonld:
