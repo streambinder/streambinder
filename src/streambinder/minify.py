@@ -14,7 +14,7 @@ _EXTENSIONS = {"css", "js", "json", "svg", "xml"}
 def minify_file(path: Path) -> None:
     args = ["minify"]
     if path.suffix == ".html":
-        args.append("--html-keep-quotes")
+        args.extend(["--html-keep-quotes", "--html-keep-comments"])
     elif path.suffix[1:] not in _EXTENSIONS:
         return
 

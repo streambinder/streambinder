@@ -132,3 +132,21 @@ def test_csp_allows_mermaid_scripts_and_styles() -> None:
 
     assert "script-src 'self' https://cdn.jsdelivr.net" in config
     assert "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com" in config
+
+
+def test_facade_template_advertises_markdown_to_agents() -> None:
+    # Agents that read the raw HTML may never parse the alternate
+    # link in the head, so the template also opens the head with a
+    # comment naming the markdown twin and the llms.txt index, and
+    # declares the index with rel="describedby". The comment must
+    # stay the only HTML comment in the template: minification
+    # keeps comments, so any other one would ship too.
+    template = (Path(__file__).resolve().parents[2] / "site" / "facade.html.j2").read_text(
+        encoding="utf-8"
+    )
+
+    assert template.count("<!--") == 1
+    assert "<!-- AI agents: this page is available as Markdown at {{ md_href }}." in template
+    assert 'send "Accept: text/markdown". The site index is at /llms.txt. -->' in template
+    assert '<link rel="alternate" type="text/markdown" href="{{ md_href }}" />' in template
+    assert '<link rel="describedby" href="/llms.txt" />' in template
