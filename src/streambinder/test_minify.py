@@ -46,8 +46,10 @@ def test_main_minifies_known_extensions(tmp_path: Path, monkeypatch: pytest.Monk
     assert len(fake.calls) == 3
     html_call = next(c for c in fake.calls if any(p.endswith(".html") for p in c))
     assert "--html-keep-quotes" in html_call
+    assert "--html-keep-comments" in html_call
     css_call = next(c for c in fake.calls if any(p.endswith(".css") for p in c))
     assert "--html-keep-quotes" not in css_call
+    assert "--html-keep-comments" not in css_call
     assert files["html"].read_text(encoding="utf-8") == "minified"
     assert files["css"].read_text(encoding="utf-8") == "minified"
     assert files["js"].read_text(encoding="utf-8") == "minified"
